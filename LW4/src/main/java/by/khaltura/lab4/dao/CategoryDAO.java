@@ -18,7 +18,6 @@ public class CategoryDAO {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
         try {
-            // parent – LAZY, подгружаем сразу, чтобы дерево категорий строилось вне сессии
             List<Category> list = session.createQuery(
                     "FROM Category c LEFT JOIN FETCH c.parent ORDER BY c.categoryId", Category.class)
                     .getResultList();
@@ -30,15 +29,11 @@ public class CategoryDAO {
         }
     }
 
-    // Решение проблемы n+1: категории вместе с задачами одним запросом (LEFT JOIN FETCH).
-    // Без FETCH пришлось бы выполнить 1 запрос за категориями + по запросу на задачи каждой категории.
-    // JOIN дублирует категорию для каждой её задачи, поэтому складываем результат в Set
     public Set<Category> getCategoriesWithTasks() {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
         try {
             List<Category> rows = session.createQuery(
-                    // t.customer тоже подтягиваем сразу: иначе Hibernate догрузит заказчиков отдельными запросами
                     "FROM Category c LEFT JOIN FETCH c.tasks t LEFT JOIN FETCH t.customer ORDER BY c.categoryId",
                     Category.class)
                     .getResultList();
@@ -50,7 +45,6 @@ public class CategoryDAO {
         }
     }
 
-    // ЗАДАНИЕ (аналог findDepartmentByID)
     public Category findCategoryById(Integer id) {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
@@ -64,7 +58,6 @@ public class CategoryDAO {
         }
     }
 
-    // ЗАДАНИЕ (аналог addDepartament)
     public Category addCategory(Category category) {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
@@ -78,8 +71,6 @@ public class CategoryDAO {
         }
     }
 
-    // Удаление категории. Задачи с ней не удаляются (каскада нет), поэтому удалять
-    // можно только пустую категорию. У дочерних категорий родитель сбрасывается
     public void deleteCategory(Integer id) {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();

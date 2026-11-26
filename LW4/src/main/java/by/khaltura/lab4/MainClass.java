@@ -16,14 +16,11 @@ import by.khaltura.lab4.model.Role;
 
 public class MainClass {
 
-    // Ссылка хранится в поле, чтобы настройка логгера не потерялась при сборке мусора
     private static final Logger HIBERNATE_LOG = Logger.getLogger("org.hibernate");
 
     public static void main(String[] args) {
-        // Служебные сообщения Hibernate уровня INFO не выводим, только предупреждения и ошибки
         HIBERNATE_LOG.setLevel(Level.WARNING);
 
-        // Кириллица при вводе: в консоли Windows своя кодировка, в IDE – UTF-8
         Charset inputCharset = System.console() != null ? System.console().charset() : Charset.defaultCharset();
         Scanner in = new Scanner(System.in, inputCharset);
 

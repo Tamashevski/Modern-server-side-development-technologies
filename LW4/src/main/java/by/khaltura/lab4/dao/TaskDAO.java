@@ -206,7 +206,6 @@ public class TaskDAO {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
         try {
-            // LEFT JOIN к родителю: у корневых категорий родителя нет, их задачи не должны пропасть
             String hql = "SELECT t FROM Task t JOIN t.category c LEFT JOIN c.parent p"
                     + " WHERE t.status = :status AND t.budget BETWEEN :min AND :max"
                     + (categoryId != null

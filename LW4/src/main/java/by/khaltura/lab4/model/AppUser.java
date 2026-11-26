@@ -49,12 +49,9 @@ public class AppUser {
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    // Двусторонняя связь один к одному: владелец связи – ExecutorProfile (там @MapsId).
-    // LAZY: профиль подгружается, только когда он действительно нужен
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private ExecutorProfile profile;
 
-    // Задачи, которые создал пользователь как заказчик
     @OneToMany(mappedBy = "customer", fetch = FetchType.LAZY)
     private List<Task> tasks = new ArrayList<>();
 
@@ -88,7 +85,6 @@ public class AppUser {
     public void setProfile(ExecutorProfile profile) { this.profile = profile; }
     public List<Task> getTasks() { return tasks; }
 
-    // В toString нет ленивых полей (profile, tasks), иначе вне сессии будет LazyInitializationException
     @Override
     public String toString() {
         return String.format("Пользователь [id=%d, %s, %s, роль=%s, личность %s]",

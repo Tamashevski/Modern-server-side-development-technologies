@@ -18,8 +18,6 @@ public class UserDAO {
 
     private final SessionConfig sc = SessionConfig.getInstance();
 
-    // Вход: ищем пользователя по email (Criteria), пароль сверяем с bcrypt-хэшем.
-    // Профиль исполнителя LAZY, поэтому инициализируем его, пока сессия открыта
     public AppUser authUser(String email, String password) {
         Session session = sc.getSessionFactory().getCurrentSession();
         Transaction tx = session.beginTransaction();
@@ -33,7 +31,6 @@ public class UserDAO {
                 Hibernate.initialize(user.getProfile());
             }
             tx.commit();
-            // Одинаковый ответ для неверного email и пароля – не раскрываем, какие адреса есть в системе
             if (user == null || !BCrypt.checkpw(password, user.getPasswordHash())) {
                 return null;
             }

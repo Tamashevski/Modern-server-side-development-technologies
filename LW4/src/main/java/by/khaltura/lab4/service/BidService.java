@@ -11,7 +11,7 @@ import by.khaltura.lab4.model.BidStatus;
 import by.khaltura.lab4.model.Task;
 import by.khaltura.lab4.model.TaskStatus;
 
-// Правила работы с откликами: подача, отзыв, выбор исполнителя
+
 public class BidService {
 
     private final BidDAO bidDAO = new BidDAO();

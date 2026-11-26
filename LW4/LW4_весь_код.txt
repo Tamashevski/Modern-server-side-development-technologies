@@ -1,0 +1,2338 @@
+==================================================
+// Файл: pom.xml
+==================================================
+
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>by.khaltura</groupId>
+    <artifactId>lab4-hibernate</artifactId>
+    <version>1.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>6.6.1.Final</version>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.4</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>0.4</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>2.0.16</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>by.khaltura.lab4.MainClass</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+
+
+==================================================
+// Файл: src/main/resources/hibernate.cfg.xml
+==================================================
+
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE hibernate-configuration SYSTEM
+        "http://www.hibernate.org/dtd/hibernate-configuration-3.0.dtd">
+<hibernate-configuration>
+    <session-factory>
+        <property name="hibernate.connection.driver_class">org.postgresql.Driver</property>
+        <property name="hibernate.connection.url">jdbc:postgresql://localhost:5432/Modern-server-side-development-technologies-LW4</property>
+        <property name="hibernate.connection.username">postgres</property>
+        <property name="hibernate.connection.password">1</property>
+        <property name="current_session_context_class">thread</property>
+        <property name="hibernate.hbm2ddl.auto">validate</property>
+        <property name="show_sql">false</property>
+        <property name="format_sql">true</property>
+    </session-factory>
+</hibernate-configuration>
+
+
+==================================================
+// Файл: DBinitialize.sql
+==================================================
+
+SET client_encoding = 'UTF8';
+
+DROP TABLE IF EXISTS bid, task, category, executor_profile, app_user CASCADE;
+
+CREATE TABLE app_user (
+    user_id       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email         VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(60)  NOT NULL,
+    full_name     VARCHAR(255) NOT NULL,
+    phone         VARCHAR(20)  NOT NULL,
+    role          VARCHAR(20)  NOT NULL DEFAULT 'CUSTOMER'
+        CHECK (role IN ('CUSTOMER', 'EXECUTOR', 'CUSTOMER_EXECUTOR', 'ADMIN')),
+    is_verified   BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE executor_profile (
+    user_id        INT PRIMARY KEY REFERENCES app_user (user_id) ON DELETE CASCADE,
+    specialization VARCHAR(100) NOT NULL,
+    skills         TEXT,
+    location       VARCHAR(255),
+    hourly_rate    NUMERIC(10, 2) CHECK (hourly_rate IS NULL OR hourly_rate >= 0)
+);
+
+CREATE TABLE category (
+    category_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL UNIQUE,
+    parent_id   INT REFERENCES category (category_id) ON DELETE SET NULL,
+    description TEXT
+);
+
+CREATE TABLE task (
+    task_id            INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id        INT            NOT NULL REFERENCES app_user (user_id),
+    category_id        INT            NOT NULL REFERENCES category (category_id),
+    title              VARCHAR(255)   NOT NULL,
+    description        TEXT           NOT NULL,
+    budget             NUMERIC(10, 2) NOT NULL CHECK (budget > 0),
+    deadline           DATE           NOT NULL,
+    location           VARCHAR(255),
+    status             VARCHAR(20)    NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'PENDING_MODERATION', 'PUBLISHED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    moderation_comment TEXT,
+    created_at         TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE bid (
+    bid_id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    task_id        INT            NOT NULL REFERENCES task (task_id) ON DELETE CASCADE,
+    executor_id    INT            NOT NULL REFERENCES app_user (user_id),
+    proposed_price NUMERIC(10, 2) NOT NULL CHECK (proposed_price > 0),
+    deadline       DATE           NOT NULL,
+    proposal_text  TEXT           NOT NULL,
+    status         VARCHAR(20)    NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED')),
+    created_at     TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (task_id, executor_id)
+);
+
+CREATE INDEX idx_task_status_category ON task (status, category_id);
+CREATE INDEX idx_bid_task ON bid (task_id);
+
+INSERT INTO app_user (email, password_hash, full_name, phone, role, is_verified) VALUES
+    ('admin@khaltura.by',  '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Администратор',      '+375290000000', 'ADMIN',             TRUE),
+    ('anna@demo.by',       '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Анна Ковалёва',      '+375291111111', 'CUSTOMER',          TRUE),
+    ('oleg@demo.by',       '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Олег Петров',        '+375292222222', 'CUSTOMER_EXECUTOR', TRUE),
+    ('sergey@demo.by',     '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Сергей Иванов',      '+375293333333', 'EXECUTOR',          TRUE),
+    ('andrey@demo.by',     '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Андрей Сидоров',     '+375294444444', 'EXECUTOR',          TRUE),
+    ('new@demo.by',        '$2a$10$4LxXGgtwhr/cCMu9MRX7LeyJONh1GOSVqrZn/fzZiphViO7kdXHJ2', 'Новый Пользователь', '+375295555555', 'CUSTOMER',          FALSE);
+
+INSERT INTO executor_profile (user_id, specialization, skills, location, hourly_rate) VALUES
+    (3, 'Мастер на все руки', 'сборка мебели, мелкий ремонт, сантехника', 'Минск',  20.00),
+    (4, 'Маляр-штукатур',     'покраска стен, шпаклёвка, обои',           'Минск',  25.00),
+    (5, 'Сборщик мебели',     'сборка мебели, шкафы, кухни',              'Гомель', 18.00);
+
+INSERT INTO category (name, description) VALUES
+    ('Ремонт и отделка',  'Бытовые ремонтные работы'),
+    ('Сборка мебели',     'Сборка и установка мебели'),
+    ('Уборка',            'Уборка помещений'),
+    ('Курьерские услуги', 'Доставка документов и посылок'),
+    ('Репетиторство',     'Обучение и консультации');
+INSERT INTO category (name, parent_id, description) VALUES
+    ('Покраска',          1, 'Покраска стен и потолков'),
+    ('Сантехника',        1, 'Установка и ремонт сантехники');
+
+INSERT INTO task (customer_id, category_id, title, description, budget, deadline, location, status) VALUES
+    (2, 6, 'Покрасить стены в комнате',  'Комната 18 м², краска есть, нужно подготовить стены и покрасить в два слоя',
+        250.00, CURRENT_DATE + 14, 'Минск, ул. Сурганова 5',     'PUBLISHED'),
+    (2, 2, 'Собрать шкаф-купе',          'Шкаф IKEA PAX 2 м, все детали на месте',
+        80.00,  CURRENT_DATE + 7,  'Минск, пр. Независимости 40', 'PUBLISHED'),
+    (3, 7, 'Заменить смеситель на кухне', 'Смеситель куплен, старый нужно демонтировать',
+        40.00,  CURRENT_DATE + 3,  'Минск, ул. Гикало 9',         'PENDING_MODERATION'),
+    (2, 3, 'Генеральная уборка квартиры', 'Двухкомнатная квартира после ремонта',
+        150.00, CURRENT_DATE + 10, 'Минск, ул. Кальварийская 21', 'DRAFT'),
+    (3, 5, 'Репетитор по математике',    'Подготовка к ЦТ, 2 занятия в неделю',
+        30.00,  CURRENT_DATE + 30, 'Гомель',                      'PUBLISHED');
+
+INSERT INTO bid (task_id, executor_id, proposed_price, deadline, proposal_text) VALUES
+    (1, 4, 240.00, CURRENT_DATE + 5, 'Покрашу за 3 дня, опыт 8 лет, свои инструменты'),
+    (1, 3, 220.00, CURRENT_DATE + 7, 'Сделаю аккуратно, могу начать в выходные'),
+    (1, 5, 300.00, CURRENT_DATE + 4, 'Быстро и качественно'),
+    (2, 5, 70.00,  CURRENT_DATE + 2, 'Собираю PAX регулярно, займёт 3 часа'),
+    (2, 3, 85.00,  CURRENT_DATE + 3, 'Соберу и закреплю к стене');
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/MainClass.java
+==================================================
+
+package by.khaltura.lab4;
+
+import java.nio.charset.Charset;
+import java.util.Scanner;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import by.khaltura.lab4.config.SessionConfig;
+import by.khaltura.lab4.dao.UserDAO;
+import by.khaltura.lab4.menu.AdminMenu;
+import by.khaltura.lab4.menu.CustomerMenu;
+import by.khaltura.lab4.menu.ExecutorMenu;
+import by.khaltura.lab4.menu.Menu;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Role;
+
+public class MainClass {
+
+    // Ссылка хранится в поле, чтобы настройка логгера не потерялась при сборке мусора
+    private static final Logger HIBERNATE_LOG = Logger.getLogger("org.hibernate");
+
+    public static void main(String[] args) {
+        // Служебные сообщения Hibernate уровня INFO не выводим, только предупреждения и ошибки
+        HIBERNATE_LOG.setLevel(Level.WARNING);
+
+        // Кириллица при вводе: в консоли Windows своя кодировка, в IDE – UTF-8
+        Charset inputCharset = System.console() != null ? System.console().charset() : Charset.defaultCharset();
+        Scanner in = new Scanner(System.in, inputCharset);
+
+        System.out.println("«Халтура» – ЛР4, Hibernate");
+        System.out.println("Подключение к базе данных...");
+        UserDAO userDAO = new UserDAO();
+
+        try {
+            while (true) {
+                System.out.println("\n1. Вход\n2. Регистрация\n0. Выход");
+                System.out.print("Ввод: ");
+                if (!in.hasNextLine()) return;
+                String choice = in.nextLine().trim();
+                try {
+                    switch (choice) {
+                        case "0" -> { return; }
+                        case "1" -> login(in, userDAO);
+                        case "2" -> register(in, userDAO);
+                        default -> System.out.println("Неверный ввод.");
+                    }
+                } catch (RuntimeException ex) {
+                    System.out.println("Ошибка: " + ex.getMessage());
+                }
+            }
+        } finally {
+            SessionConfig.getInstance().shutdown();
+        }
+    }
+
+    private static void login(Scanner in, UserDAO userDAO) {
+        System.out.print("Email: ");
+        String email = in.nextLine();
+        System.out.print("Пароль: ");
+        String password = in.nextLine();
+        AppUser user = userDAO.authUser(email, password);
+        if (user == null) {
+            System.out.println("Неверный email или пароль");
+            return;
+        }
+        Menu menu = switch (user.getRole()) {
+            case ADMIN -> new AdminMenu(in);
+            case CUSTOMER -> new CustomerMenu(in);
+            case EXECUTOR -> new ExecutorMenu(in);
+            // Совмещённая роль: пользователь выбирает, в каком качестве работать
+            case CUSTOMER_EXECUTOR -> {
+                System.out.print("Войти как: 1 – заказчик, 2 – исполнитель: ");
+                yield in.nextLine().trim().equals("2") ? new ExecutorMenu(in) : new CustomerMenu(in);
+            }
+        };
+        menu.menu(user);
+    }
+
+    private static void register(Scanner in, UserDAO userDAO) {
+        System.out.print("Email: ");
+        String email = in.nextLine().trim().toLowerCase();
+        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new IllegalArgumentException("Некорректный email");
+        if (userDAO.getUserByEmail(email) != null) throw new IllegalStateException("Пользователь с таким email уже есть");
+        System.out.print("Пароль (не короче 8 символов): ");
+        String password = in.nextLine();
+        if (password.length() < 8) throw new IllegalArgumentException("Пароль короче 8 символов");
+        System.out.print("ФИО: ");
+        String fullName = in.nextLine().trim();
+        if (fullName.length() < 3) throw new IllegalArgumentException("ФИО – не короче 3 символов");
+        System.out.print("Телефон: ");
+        String phone = in.nextLine().trim();
+        if (!phone.matches("^\\+?[0-9\\s()-]{7,20}$")) throw new IllegalArgumentException("Некорректный телефон");
+        System.out.print("Роль: 1 – заказчик, 2 – исполнитель, 3 – заказчик и исполнитель: ");
+        Role role = switch (in.nextLine().trim()) {
+            case "1" -> Role.CUSTOMER;
+            case "2" -> Role.EXECUTOR;
+            case "3" -> Role.CUSTOMER_EXECUTOR;
+            default -> throw new IllegalArgumentException("Неверная роль");
+        };
+        AppUser user = userDAO.addUser(new AppUser(email, null, fullName, phone, role), password);
+        System.out.println("Зарегистрирован: " + user);
+        System.out.println("Чтобы публиковать задачи и откликаться, администратор должен подтвердить вашу личность.");
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/config/SessionConfig.java
+==================================================
+
+package by.khaltura.lab4.config;
+
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Bid;
+import by.khaltura.lab4.model.Category;
+import by.khaltura.lab4.model.ExecutorProfile;
+import by.khaltura.lab4.model.Task;
+
+public class SessionConfig {
+
+    private static SessionConfig instance;
+    private final SessionFactory sessionFactory;
+
+    private SessionConfig() {
+        sessionFactory = new Configuration()
+                .addAnnotatedClass(AppUser.class)
+                .addAnnotatedClass(ExecutorProfile.class)
+                .addAnnotatedClass(Category.class)
+                .addAnnotatedClass(Task.class)
+                .addAnnotatedClass(Bid.class)
+                .configure()
+                .buildSessionFactory();
+    }
+
+    public static synchronized SessionConfig getInstance() {
+        if (instance == null) {
+            instance = new SessionConfig();
+        }
+        return instance;
+    }
+
+    public SessionFactory getSessionFactory() {
+        return sessionFactory;
+    }
+
+    public void shutdown() {
+        sessionFactory.close();
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/dao/BidDAO.java
+==================================================
+
+package by.khaltura.lab4.dao;
+
+import java.util.List;
+
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+
+import by.khaltura.lab4.config.SessionConfig;
+import by.khaltura.lab4.model.Bid;
+
+public class BidDAO {
+
+    private final SessionConfig sc = SessionConfig.getInstance();
+
+    public Bid findBidById(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Bid bid = session.get(Bid.class, id);
+            tx.commit();
+            return bid;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Отклик исполнителя на конкретную задачу (не больше одного – UNIQUE в таблице)
+    public Bid findOwnBid(Integer taskId, Integer executorId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Bid bid = session.createQuery(
+                    "FROM Bid b WHERE b.task.taskId = :t AND b.executor.userId = :e", Bid.class)
+                    .setParameter("t", taskId)
+                    .setParameter("e", executorId)
+                    .uniqueResult();
+            tx.commit();
+            return bid;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Bid> getBidsByExecutor(Integer executorId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Bid> list = session.createQuery(
+                    "FROM Bid b WHERE b.executor.userId = :e ORDER BY b.createdAt DESC, b.bidId DESC", Bid.class)
+                    .setParameter("e", executorId).getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Bid addBid(Bid bid) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            session.persist(bid);
+            tx.commit();
+            return bid;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Bid updateBid(Bid bid) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Bid merged = session.merge(bid);
+            tx.commit();
+            return merged;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/dao/CategoryDAO.java
+==================================================
+
+package by.khaltura.lab4.dao;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+
+import by.khaltura.lab4.config.SessionConfig;
+import by.khaltura.lab4.model.Category;
+
+public class CategoryDAO {
+
+    private final SessionConfig sc = SessionConfig.getInstance();
+
+    public List<Category> getCategories() {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            // parent – LAZY, подгружаем сразу, чтобы дерево категорий строилось вне сессии
+            List<Category> list = session.createQuery(
+                    "FROM Category c LEFT JOIN FETCH c.parent ORDER BY c.categoryId", Category.class)
+                    .getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Решение проблемы n+1: категории вместе с задачами одним запросом (LEFT JOIN FETCH).
+    // Без FETCH пришлось бы выполнить 1 запрос за категориями + по запросу на задачи каждой категории.
+    // JOIN дублирует категорию для каждой её задачи, поэтому складываем результат в Set
+    public Set<Category> getCategoriesWithTasks() {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Category> rows = session.createQuery(
+                    // t.customer тоже подтягиваем сразу: иначе Hibernate догрузит заказчиков отдельными запросами
+                    "FROM Category c LEFT JOIN FETCH c.tasks t LEFT JOIN FETCH t.customer ORDER BY c.categoryId",
+                    Category.class)
+                    .getResultList();
+            tx.commit();
+            return new LinkedHashSet<>(rows);
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // ЗАДАНИЕ (аналог findDepartmentByID)
+    public Category findCategoryById(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Category category = session.get(Category.class, id);
+            tx.commit();
+            return category;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // ЗАДАНИЕ (аналог addDepartament)
+    public Category addCategory(Category category) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            session.persist(category);
+            tx.commit();
+            return category;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Удаление категории. Задачи с ней не удаляются (каскада нет), поэтому удалять
+    // можно только пустую категорию. У дочерних категорий родитель сбрасывается
+    public void deleteCategory(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Category category = session.get(Category.class, id);
+            if (category == null) {
+                throw new IllegalArgumentException("Категория не найдена");
+            }
+            Long tasks = session.createQuery("SELECT COUNT(t) FROM Task t WHERE t.category = :c", Long.class)
+                    .setParameter("c", category).getSingleResult();
+            if (tasks > 0) {
+                throw new IllegalStateException("В категории есть задачи (" + tasks + "), удалить её нельзя");
+            }
+            session.createMutationQuery("UPDATE Category c SET c.parent = NULL WHERE c.parent = :c")
+                    .setParameter("c", category).executeUpdate();
+            session.remove(category);
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/dao/TaskDAO.java
+==================================================
+
+package by.khaltura.lab4.dao;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.hibernate.Hibernate;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+
+import by.khaltura.lab4.config.SessionConfig;
+import by.khaltura.lab4.model.Bid;
+import by.khaltura.lab4.model.BidStatus;
+import by.khaltura.lab4.model.Category;
+import by.khaltura.lab4.model.Task;
+import by.khaltura.lab4.model.TaskStatus;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+
+public class TaskDAO {
+
+    private final SessionConfig sc = SessionConfig.getInstance();
+
+    public record CategoryStats(String category, long tasks, BigDecimal avgBudget,
+                                BigDecimal minBudget, BigDecimal maxBudget) {
+    }
+
+    public Task findTaskById(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task task = session.get(Task.class, id);
+            tx.commit();
+            return task;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Task getTaskWithBids(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task task = session.get(Task.class, id);
+            if (task != null) {
+                Hibernate.initialize(task.getBids());
+            }
+            tx.commit();
+            return task;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Task addTask(Task task) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            session.persist(task);
+            tx.commit();
+            return task;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Task updateTask(Task task) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task merged = session.merge(task);
+            tx.commit();
+            return merged;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public Task moveTaskToCategory(Integer taskId, Category category) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task task = session.get(Task.class, taskId);
+            if (task == null) {
+                throw new IllegalArgumentException("Задача не найдена");
+            }
+            task.setCategory(session.get(Category.class, category.getCategoryId()));
+            tx.commit();
+            return task;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public void deleteTask(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task task = session.get(Task.class, id);
+            if (task == null) {
+                throw new IllegalArgumentException("Задача не найдена");
+            }
+            session.remove(task);
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Task> getTasksByCustomer(Integer customerId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Task> list = session.createQuery(
+                    "FROM Task t WHERE t.customer.userId = :id ORDER BY t.createdAt DESC, t.taskId DESC", Task.class)
+                    .setParameter("id", customerId).getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Task> getTasksByStatus(TaskStatus status) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Task> list = session.createQuery(
+                    "FROM Task t WHERE t.status = :s ORDER BY t.createdAt, t.taskId", Task.class)
+                    .setParameter("s", status).getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Task> getFeed() {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Task> list = session.createQuery(
+                    "FROM Task t WHERE t.status = :s ORDER BY t.createdAt DESC, t.taskId DESC", Task.class)
+                    .setParameter("s", TaskStatus.PUBLISHED).getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public void acceptBid(Integer bidId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Bid bid = session.get(Bid.class, bidId);
+            Task task = bid.getTask();
+            bid.setStatus(BidStatus.ACCEPTED);
+            session.createMutationQuery(
+                    "UPDATE Bid b SET b.status = :rejected WHERE b.task = :task AND b.bidId <> :id AND b.status = :pending")
+                    .setParameter("rejected", BidStatus.REJECTED)
+                    .setParameter("task", task)
+                    .setParameter("id", bidId)
+                    .setParameter("pending", BidStatus.PENDING)
+                    .executeUpdate();
+            task.setStatus(TaskStatus.IN_PROGRESS);
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public void cancelTask(Integer taskId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Task task = session.get(Task.class, taskId);
+            task.setStatus(TaskStatus.CANCELLED);
+            session.createMutationQuery("UPDATE Bid b SET b.status = :r WHERE b.task = :t AND b.status = :p")
+                    .setParameter("r", BidStatus.REJECTED)
+                    .setParameter("t", task)
+                    .setParameter("p", BidStatus.PENDING)
+                    .executeUpdate();
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Task> findPublishedByBudget(BigDecimal min, BigDecimal max,
+                                            Integer categoryId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            // LEFT JOIN к родителю: у корневых категорий родителя нет, их задачи не должны пропасть
+            String hql = "SELECT t FROM Task t JOIN t.category c LEFT JOIN c.parent p"
+                    + " WHERE t.status = :status AND t.budget BETWEEN :min AND :max"
+                    + (categoryId != null
+                        ? " AND (c.categoryId = :cat OR p.categoryId = :cat)" : "")
+                    + " ORDER BY t.budget";
+            var query = session.createQuery(hql, Task.class)
+                    .setParameter("status", TaskStatus.PUBLISHED)
+                    .setParameter("min", min)
+                    .setParameter("max", max);
+            if (categoryId != null) {
+                query.setParameter("cat", categoryId);
+            }
+            List<Task> list = query.getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<Task> findByCityAndStatus(String city, TaskStatus status) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            CriteriaBuilder cb = session.getCriteriaBuilder();
+            CriteriaQuery<Task> criteria = cb.createQuery(Task.class);
+            Root<Task> root = criteria.from(Task.class);
+            List<Predicate> where = new ArrayList<>();
+            String pattern = "%" + city.trim().toLowerCase() + "%";
+            where.add(cb.like(cb.lower(root.<String>get("location")), pattern));
+            if (status != null) {
+                where.add(cb.equal(root.get("status"), status));
+            }
+            criteria.select(root).where(cb.and(where.toArray(new Predicate[0])))
+                    .orderBy(cb.desc(root.get("createdAt")));
+            List<Task> list = session.createQuery(criteria).getResultList();
+            tx.commit();
+            return list;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<CategoryStats> categoryStats() {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Object[]> rows = session.createQuery(
+                    "SELECT c.name, COUNT(t), AVG(t.budget), "
+                            + "MIN(t.budget), MAX(t.budget) "
+                            + "FROM Task t JOIN t.category c "
+                            + "WHERE t.status NOT IN (:draft, :cancelled) "
+                            + "GROUP BY c.name ORDER BY COUNT(t) DESC, c.name",
+                    Object[].class)
+                    .setParameter("draft", TaskStatus.DRAFT)
+                    .setParameter("cancelled", TaskStatus.CANCELLED)
+                    .getResultList();
+            tx.commit();
+            List<CategoryStats> result = new ArrayList<>();
+            for (Object[] r : rows) {
+                result.add(new CategoryStats((String) r[0], (Long) r[1],
+                        BigDecimal.valueOf((Double) r[2])
+                                .setScale(2, RoundingMode.HALF_UP),
+                        (BigDecimal) r[3], (BigDecimal) r[4]));
+            }
+            return result;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/dao/UserDAO.java
+==================================================
+
+package by.khaltura.lab4.dao;
+
+import java.util.List;
+
+import org.hibernate.Hibernate;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+import org.mindrot.jbcrypt.BCrypt;
+
+import by.khaltura.lab4.config.SessionConfig;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.ExecutorProfile;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
+
+public class UserDAO {
+
+    private final SessionConfig sc = SessionConfig.getInstance();
+
+    public AppUser authUser(String email, String password) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            CriteriaBuilder cb = session.getCriteriaBuilder();
+            CriteriaQuery<AppUser> criteria = cb.createQuery(AppUser.class);
+            Root<AppUser> root = criteria.from(AppUser.class);
+            criteria.where(cb.equal(cb.lower(root.<String>get("email")), email.trim().toLowerCase()));
+            AppUser user = session.createQuery(criteria).uniqueResult();
+            if (user != null) {
+                Hibernate.initialize(user.getProfile());
+            }
+            tx.commit();
+            if (user == null || !BCrypt.checkpw(password, user.getPasswordHash())) {
+                return null;
+            }
+            return user;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public List<AppUser> getUsers() {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<AppUser> users = session.createQuery("FROM AppUser u ORDER BY u.userId", AppUser.class).getResultList();
+            tx.commit();
+            return users;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public AppUser getUserById(Integer id) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            AppUser user = session.get(AppUser.class, id);
+            tx.commit();
+            return user;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // ЗАДАНИЕ (аналог getUserByUsername из методички): найти пользователя по email
+    public AppUser getUserByEmail(String email) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            AppUser user = session.createQuery("FROM AppUser u WHERE lower(u.email) = :email", AppUser.class)
+                    .setParameter("email", email.trim().toLowerCase())
+                    .uniqueResult();
+            tx.commit();
+            return user;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Регистрация: пароль хранится только в виде bcrypt-хэша
+    public AppUser addUser(AppUser user, String rawPassword) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            user.setPasswordHash(BCrypt.hashpw(rawPassword, BCrypt.gensalt(10)));
+            session.persist(user);
+            tx.commit();
+            return user;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Подтверждение личности администратором. Объект загружается в сессию,
+    // изменение поля отслеживается Hibernate (dirty checking) и сохраняется при commit
+    public void setVerified(Integer userId, boolean verified) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            AppUser user = session.get(AppUser.class, userId);
+            if (user == null) {
+                throw new IllegalArgumentException("Пользователь не найден");
+            }
+            user.setVerified(verified);
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Смена пароля через HQL-запрос на изменение (параметры передаются через setParameter,
+    // а не склеиваются в строку – защита от SQL-инъекций)
+    public void updatePassword(Integer userId, String rawPassword) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            session.createMutationQuery("UPDATE AppUser u SET u.passwordHash = :hash WHERE u.userId = :id")
+                    .setParameter("hash", BCrypt.hashpw(rawPassword, BCrypt.gensalt(10)))
+                    .setParameter("id", userId)
+                    .executeUpdate();
+            tx.commit();
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    public ExecutorProfile getProfile(Integer userId) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            ExecutorProfile profile = session.get(ExecutorProfile.class, userId);
+            tx.commit();
+            return profile;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+
+    // Создание или обновление профиля исполнителя (связь один к одному через @MapsId)
+    public ExecutorProfile saveProfile(Integer userId, String specialization, String skills,
+                                       String location, java.math.BigDecimal hourlyRate) {
+        Session session = sc.getSessionFactory().getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            ExecutorProfile profile = session.get(ExecutorProfile.class, userId);
+            if (profile == null) {
+                AppUser user = session.getReference(AppUser.class, userId);
+                profile = new ExecutorProfile(user, specialization, skills, location, hourlyRate);
+                session.persist(profile);
+            } else {
+                profile.setSpecialization(specialization);
+                profile.setSkills(skills);
+                profile.setLocation(location);
+                profile.setHourlyRate(hourlyRate);
+            }
+            tx.commit();
+            return profile;
+        } catch (RuntimeException e) {
+            tx.rollback();
+            throw e;
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/menu/AdminMenu.java
+==================================================
+
+package by.khaltura.lab4.menu;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Scanner;
+import java.util.Set;
+
+import by.khaltura.lab4.dao.TaskDAO.CategoryStats;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Category;
+import by.khaltura.lab4.model.Task;
+import by.khaltura.lab4.model.TaskStatus;
+
+public class AdminMenu extends Menu {
+
+    public AdminMenu(Scanner in) {
+        super(in);
+    }
+
+    @Override
+    public void menu(AppUser authUser) {
+        super.menu(authUser);
+        while (true) {
+            System.out.println();
+            System.out.println("0. Выход");
+            System.out.println("1. Все категории и их задачи (JOIN FETCH, решение n+1)");
+            System.out.println("2. Найти задачу по ID вместе с откликами");
+            System.out.println("3. Добавить категорию");
+            System.out.println("4. Перенести задачу в другую категорию");
+            System.out.println("5. Удалить задачу (отклики удаляются каскадно)");
+            System.out.println("6. Удалить пустую категорию");
+            System.out.println("7. Очередь модерации");
+            System.out.println("8. Опубликовать задачу / вернуть на доработку");
+            System.out.println("9. Список пользователей");
+            System.out.println("10. Найти пользователя по email");
+            System.out.println("11. Подтвердить личность пользователя");
+            System.out.println("12. Запрос 1 (HQL): опубликованные задачи в диапазоне бюджета");
+            System.out.println("13. Запрос 2 (Criteria): задачи по городу и статусу");
+            System.out.println("14. Запрос 3 (HQL, GROUP BY): статистика бюджетов по категориям");
+            try {
+                switch (readLine("Ввод: ")) {
+                    case "0" -> { return; }
+                    case "1" -> seeAllCategories();
+                    case "2" -> findTaskById();
+                    case "3" -> addCategory();
+                    case "4" -> moveTask();
+                    case "5" -> deleteTask();
+                    case "6" -> deleteCategory();
+                    case "7" -> printAll(taskDAO.getTasksByStatus(TaskStatus.PENDING_MODERATION), "Очередь модерации пуста.");
+                    case "8" -> moderate();
+                    case "9" -> printAll(userDAO.getUsers(), "Пользователей нет.");
+                    case "10" -> findUserByEmail();
+                    case "11" -> verifyUser();
+                    case "12" -> queryByBudget();
+                    case "13" -> queryByCity();
+                    case "14" -> queryStats();
+                    default -> System.out.println("Неверный ввод.");
+                }
+            } catch (RuntimeException ex) {
+                System.out.println("Ошибка: " + ex.getMessage());
+            }
+        }
+    }
+
+    private void seeAllCategories() {
+        Set<Category> categories = categoryDAO.getCategoriesWithTasks();
+        for (Category category : categories) {
+            System.out.println(category);
+            List<Task> tasks = category.getTasks();
+            if (tasks.isEmpty()) {
+                System.out.println("\t(задач нет)");
+            }
+            for (Task task : tasks) {
+                System.out.println("\t" + task + " — заказчик: " + task.getCustomer().getFullName());
+            }
+        }
+    }
+
+    private void findTaskById() {
+        Task task = taskDAO.getTaskWithBids(readInt("Введите ID задачи: "));
+        if (task == null) throw new IllegalArgumentException("Задача не найдена");
+        System.out.println(task);
+        System.out.println("\tОписание: " + task.getDescription());
+        System.out.println("\tЗаказчик: " + task.getCustomer());
+        System.out.println("\tОтклики (" + task.getBids().size() + "):");
+        task.getBids().forEach(b -> System.out.println("\t\t" + b));
+    }
+
+    private void addCategory() {
+        printCategories();
+        String name = readRequired("Название новой категории: ");
+        String description = readLine("Описание (можно пусто): ");
+        String parentInput = readLine("ID родительской категории (пусто – корневая): ");
+        Category parent = null;
+        if (!parentInput.isEmpty()) {
+            parent = categoryDAO.findCategoryById(Integer.valueOf(parentInput));
+            if (parent == null) throw new IllegalArgumentException("Родительская категория не найдена");
+        }
+        Category added = categoryDAO.addCategory(new Category(name, description.isEmpty() ? null : description, parent));
+        System.out.println("Категория добавлена: " + added);
+    }
+
+    private void moveTask() {
+        Integer taskId = readInt("Введите ID задачи: ");
+        Task task = taskDAO.findTaskById(taskId);
+        if (task == null) throw new IllegalArgumentException("Задача не найдена");
+        System.out.println(task);
+        printCategories();
+        Category category = categoryDAO.findCategoryById(readInt("ID новой категории: "));
+        if (category == null) throw new IllegalArgumentException("Категория не найдена");
+        System.out.println("Задача перенесена: " + taskDAO.moveTaskToCategory(taskId, category));
+    }
+
+    private void deleteTask() {
+        Integer taskId = readInt("Введите ID задачи: ");
+        Task task = taskDAO.getTaskWithBids(taskId);
+        if (task == null) throw new IllegalArgumentException("Задача не найдена");
+        System.out.println(task + "\n\tОткликов будет удалено: " + task.getBids().size());
+        if (!readLine("Удалить? (да/нет): ").equalsIgnoreCase("да")) {
+            System.out.println("Отменено.");
+            return;
+        }
+        taskDAO.deleteTask(taskId);
+        System.out.println("Задача удалена.");
+    }
+
+    private void deleteCategory() {
+        printCategories();
+        categoryDAO.deleteCategory(readInt("ID категории: "));
+        System.out.println("Категория удалена.");
+    }
+
+    private void moderate() {
+        List<Task> queue = taskDAO.getTasksByStatus(TaskStatus.PENDING_MODERATION);
+        printAll(queue, "Очередь модерации пуста.");
+        if (queue.isEmpty()) return;
+        Integer taskId = readInt("ID задачи: ");
+        String decision = readLine("1 – опубликовать, 2 – вернуть на доработку: ");
+        if (decision.equals("1")) {
+            System.out.println("Опубликована: " + taskService.moderate(taskId, true, null));
+        } else if (decision.equals("2")) {
+            String comment = readRequired("Причина возврата: ");
+            System.out.println("Возвращена: " + taskService.moderate(taskId, false, comment));
+        } else {
+            System.out.println("Неверный ввод.");
+        }
+    }
+
+    private void findUserByEmail() {
+        AppUser user = userDAO.getUserByEmail(readRequired("Введите email: "));
+        if (user == null) throw new IllegalArgumentException("Пользователь не найден");
+        System.out.println(user);
+        if (user.getRole().isExecutor()) {
+            var profile = userDAO.getProfile(user.getUserId());
+            System.out.println("\t" + (profile == null ? "Профиль исполнителя не заполнен" : profile));
+        }
+    }
+
+    private void verifyUser() {
+        userDAO.getUsers().stream().filter(u -> !u.isVerified()).forEach(System.out::println);
+        Integer id = readInt("ID пользователя: ");
+        String decision = readLine("1 – подтвердить личность, 2 – снять подтверждение: ");
+        if (!decision.equals("1") && !decision.equals("2")) throw new IllegalArgumentException("Неверный ввод");
+        userDAO.setVerified(id, decision.equals("1"));
+        System.out.println("Готово: " + userDAO.getUserById(id));
+    }
+
+    private void queryByBudget() {
+        BigDecimal min = readMoney("Бюджет от: ");
+        BigDecimal max = readMoney("Бюджет до: ");
+        printCategories();
+        String cat = readLine("ID категории (пусто – все; родительская включает дочерние): ");
+        List<Task> tasks = taskDAO.findPublishedByBudget(min, max, cat.isEmpty() ? null : Integer.valueOf(cat));
+        printAll(tasks, "Ничего не найдено.");
+    }
+
+    private void queryByCity() {
+        String city = readRequired("Город (или часть адреса): ");
+        System.out.println("Статусы: " + java.util.Arrays.toString(TaskStatus.values()));
+        String s = readLine("Статус (пусто – любой): ").toUpperCase();
+        TaskStatus status;
+        try {
+            status = s.isEmpty() ? null : TaskStatus.valueOf(s);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Нет такого статуса");
+        }
+        printAll(taskDAO.findByCityAndStatus(city, status), "Ничего не найдено.");
+    }
+
+    private void queryStats() {
+        List<CategoryStats> stats = taskDAO.categoryStats();
+        if (stats.isEmpty()) {
+            System.out.println("Данных нет.");
+            return;
+        }
+        System.out.printf("%-22s %6s %10s %10s %10s%n", "Категория", "Задач", "Средний", "Мин", "Макс");
+        for (CategoryStats s : stats) {
+            System.out.printf("%-22s %6d %10s %10s %10s%n",
+                    s.category(), s.tasks(), s.avgBudget(), s.minBudget(), s.maxBudget());
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/menu/CustomerMenu.java
+==================================================
+
+package by.khaltura.lab4.menu;
+
+import java.util.List;
+import java.util.Scanner;
+
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Bid;
+import by.khaltura.lab4.model.BidStatus;
+import by.khaltura.lab4.model.Task;
+
+public class CustomerMenu extends Menu {
+
+    public CustomerMenu(Scanner in) {
+        super(in);
+    }
+
+    @Override
+    public void menu(AppUser authUser) {
+        super.menu(authUser);
+        while (true) {
+            refreshUser();
+            System.out.println();
+            if (!authUser.isVerified()) {
+                System.out.println("! Личность не подтверждена – создавать и публиковать задачи нельзя");
+            }
+            System.out.println("0. Выход");
+            System.out.println("1. Мои задачи");
+            System.out.println("2. Создать задачу (черновик)");
+            System.out.println("3. Отправить черновик на модерацию");
+            System.out.println("4. Отклики на мою задачу");
+            System.out.println("5. Выбрать исполнителя");
+            System.out.println("6. Отметить задачу выполненной");
+            System.out.println("7. Отменить задачу");
+            System.out.println("8. Сменить пароль");
+            try {
+                switch (readLine("Ввод: ")) {
+                    case "0" -> { return; }
+                    case "1" -> printAll(taskDAO.getTasksByCustomer(authUser.getUserId()), "У вас пока нет задач.");
+                    case "2" -> createTask();
+                    case "3" -> System.out.println("Отправлена: "
+                            + taskService.submit(readInt("ID черновика: "), authUser));
+                    case "4" -> showBids();
+                    case "5" -> selectExecutor();
+                    case "6" -> System.out.println("Завершена: "
+                            + taskService.complete(readInt("ID задачи: "), authUser));
+                    case "7" -> cancelTask();
+                    case "8" -> changePassword();
+                    default -> System.out.println("Неверный ввод.");
+                }
+            } catch (RuntimeException ex) {
+                System.out.println("Ошибка: " + ex.getMessage());
+            }
+        }
+    }
+
+    private void createTask() {
+        printCategories();
+        Integer categoryId = readInt("ID категории: ");
+        String title = readRequired("Заголовок: ");
+        String description = readRequired("Описание: ");
+        var budget = readMoney("Бюджет, BYN: ");
+        var deadline = readDate("Срок (ГГГГ-ММ-ДД): ");
+        String location = readLine("Адрес (можно пусто): ");
+        Task task = taskService.create(authUser, categoryId, title, description, budget, deadline, location);
+        System.out.println("Черновик создан: " + task);
+        if (readLine("Сразу отправить на модерацию? (да/нет): ").equalsIgnoreCase("да")) {
+            System.out.println("Отправлена: " + taskService.submit(task.getTaskId(), authUser));
+        }
+    }
+
+    // Отклики на свою задачу. Ленивый список bids инициализируется в TaskDAO.getTaskWithBids
+    private void showBids() {
+        Integer taskId = readInt("ID задачи: ");
+        taskService.getOwnTask(taskId, authUser);
+        Task task = taskDAO.getTaskWithBids(taskId);
+        System.out.println(task);
+        List<Bid> bids = task.getBids().stream().filter(b -> b.getStatus() != BidStatus.CANCELLED).toList();
+        printAll(bids, "Откликов пока нет.");
+    }
+
+    private void selectExecutor() {
+        Integer taskId = readInt("ID задачи: ");
+        taskService.getOwnTask(taskId, authUser);
+        Task task = taskDAO.getTaskWithBids(taskId);
+        List<Bid> pending = task.getBids().stream().filter(b -> b.getStatus() == BidStatus.PENDING).toList();
+        printAll(pending, "Нет откликов, ожидающих решения.");
+        if (pending.isEmpty()) return;
+        Bid chosen = bidService.select(readInt("ID выбранного отклика: "), authUser);
+        System.out.println("Исполнитель выбран: " + chosen.getExecutor().getFullName()
+                + ", телефон " + chosen.getExecutor().getPhone() + ". Остальные отклики отклонены.");
+    }
+
+    private void cancelTask() {
+        Integer taskId = readInt("ID задачи: ");
+        System.out.println(taskService.getOwnTask(taskId, authUser));
+        if (readLine("Отменить задачу? (да/нет): ").equalsIgnoreCase("да")) {
+            taskService.cancel(taskId, authUser);
+            System.out.println("Задача отменена, ожидающие отклики отклонены.");
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/menu/ExecutorMenu.java
+==================================================
+
+package by.khaltura.lab4.menu;
+
+import java.util.Scanner;
+
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.BidStatus;
+import by.khaltura.lab4.model.ExecutorProfile;
+import by.khaltura.lab4.model.Task;
+import by.khaltura.lab4.model.TaskStatus;
+
+public class ExecutorMenu extends Menu {
+
+    public ExecutorMenu(Scanner in) {
+        super(in);
+    }
+
+    @Override
+    public void menu(AppUser authUser) {
+        super.menu(authUser);
+        while (true) {
+            refreshUser();
+            System.out.println();
+            if (!authUser.isVerified()) {
+                System.out.println("! Личность не подтверждена – откликаться на задачи нельзя");
+            }
+            System.out.println("0. Выход");
+            System.out.println("1. Лента задач");
+            System.out.println("2. Подробнее о задаче");
+            System.out.println("3. Откликнуться на задачу");
+            System.out.println("4. Мои отклики");
+            System.out.println("5. Отозвать отклик");
+            System.out.println("6. Мой профиль исполнителя");
+            System.out.println("7. Заполнить / изменить профиль");
+            System.out.println("8. Сменить пароль");
+            try {
+                switch (readLine("Ввод: ")) {
+                    case "0" -> { return; }
+                    case "1" -> printAll(taskDAO.getFeed(), "Открытых задач нет.");
+                    case "2" -> showTask();
+                    case "3" -> submitBid();
+                    case "4" -> printAll(bidDAO.getBidsByExecutor(authUser.getUserId()).stream()
+                            .map(b -> b + "\n\t  по задаче: " + b.getTask().getTitle()
+                                    + " (id=" + b.getTask().getTaskId() + ")").toList(), "Откликов пока нет.");
+                    case "5" -> {
+                        bidService.cancel(readInt("ID отклика: "), authUser);
+                        System.out.println("Отклик отозван.");
+                    }
+                    case "6" -> {
+                        ExecutorProfile p = userDAO.getProfile(authUser.getUserId());
+                        System.out.println(p == null ? "Профиль не заполнен." : p);
+                    }
+                    case "7" -> editProfile();
+                    case "8" -> changePassword();
+                    default -> System.out.println("Неверный ввод.");
+                }
+            } catch (RuntimeException ex) {
+                System.out.println("Ошибка: " + ex.getMessage());
+            }
+        }
+    }
+
+    // Подробности задачи: исполнителю видно число откликов, но не чужие отклики
+    private void showTask() {
+        Task task = taskDAO.getTaskWithBids(readInt("ID задачи: "));
+        if (task == null || task.getStatus() != TaskStatus.PUBLISHED) {
+            throw new IllegalArgumentException("Опубликованная задача не найдена");
+        }
+        System.out.println(task);
+        System.out.println("\tОписание: " + task.getDescription());
+        System.out.println("\tЗаказчик: " + task.getCustomer().getFullName());
+        long active = task.getBids().stream()
+                .filter(b -> b.getStatus() != BidStatus.CANCELLED).count();
+        System.out.println("\tОткликов: " + active);
+        task.getBids().stream().filter(b -> b.getExecutor().equals(authUser))
+                .forEach(b -> System.out.println("\tВаш отклик: " + b));
+    }
+
+    private void submitBid() {
+        Integer taskId = readInt("ID задачи: ");
+        var price = readMoney("Ваша цена, BYN: ");
+        var deadline = readDate("Срок выполнения (ГГГГ-ММ-ДД): ");
+        String text = readRequired("Текст предложения: ");
+        System.out.println("Отклик отправлен: " + bidService.submit(taskId, authUser, price, deadline, text));
+    }
+
+    private void editProfile() {
+        ExecutorProfile p = userDAO.getProfile(authUser.getUserId());
+        if (p != null) System.out.println("Сейчас: " + p);
+        String specialization = readRequired("Специализация: ");
+        String skills = readLine("Навыки через запятую: ");
+        String location = readLine("Город: ");
+        var rate = readMoneyOptional("Ставка в час, BYN (можно пусто): ");
+        System.out.println("Сохранено: " + userDAO.saveProfile(authUser.getUserId(), specialization,
+                skills.isEmpty() ? null : skills, location.isEmpty() ? null : location, rate));
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/menu/Menu.java
+==================================================
+
+package by.khaltura.lab4.menu;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Collection;
+import java.util.Scanner;
+
+import by.khaltura.lab4.dao.BidDAO;
+import by.khaltura.lab4.dao.CategoryDAO;
+import by.khaltura.lab4.dao.TaskDAO;
+import by.khaltura.lab4.dao.UserDAO;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Category;
+import by.khaltura.lab4.service.BidService;
+import by.khaltura.lab4.service.TaskService;
+
+// Общая часть всех меню: DAO, сервисы и чтение ввода с проверкой формата
+public abstract class Menu {
+
+    protected static final UserDAO userDAO = new UserDAO();
+    protected static final CategoryDAO categoryDAO = new CategoryDAO();
+    protected static final TaskDAO taskDAO = new TaskDAO();
+    protected static final BidDAO bidDAO = new BidDAO();
+    protected static final TaskService taskService = new TaskService();
+    protected static final BidService bidService = new BidService();
+
+    protected final Scanner in;
+    protected AppUser authUser;
+
+    protected Menu(Scanner in) {
+        this.in = in;
+    }
+
+    public void menu(AppUser authUser) {
+        this.authUser = authUser;
+        System.out.printf("%nЗдравствуйте, %s. Ваша роль: %s%n", authUser.getFullName(), authUser.getRole().getTitle());
+    }
+
+    // Пользователь мог измениться (например, админ подтвердил личность) – перечитываем из БД
+    protected void refreshUser() {
+        authUser = userDAO.getUserById(authUser.getUserId());
+    }
+
+    protected String readLine(String prompt) {
+        System.out.print(prompt);
+        return in.nextLine().trim();
+    }
+
+    protected String readRequired(String prompt) {
+        String s = readLine(prompt);
+        if (s.isEmpty()) throw new IllegalArgumentException("Поле не может быть пустым");
+        return s;
+    }
+
+    protected Integer readInt(String prompt) {
+        try {
+            return Integer.valueOf(readLine(prompt));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Нужно ввести целое число");
+        }
+    }
+
+    protected BigDecimal readMoney(String prompt) {
+        try {
+            return new BigDecimal(readLine(prompt).replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Нужно ввести сумму, например 120.50");
+        }
+    }
+
+    // Пустой ввод – null (для необязательных полей)
+    protected BigDecimal readMoneyOptional(String prompt) {
+        String s = readLine(prompt);
+        if (s.isEmpty()) return null;
+        try {
+            return new BigDecimal(s.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Нужно ввести сумму, например 120.50");
+        }
+    }
+
+    protected LocalDate readDate(String prompt) {
+        try {
+            return LocalDate.parse(readLine(prompt));
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Дата в формате ГГГГ-ММ-ДД, например " + LocalDate.now().plusDays(7));
+        }
+    }
+
+    protected static void printAll(Collection<?> items, String emptyText) {
+        if (items.isEmpty()) {
+            System.out.println(emptyText);
+            return;
+        }
+        items.forEach(System.out::println);
+    }
+
+    protected void changePassword() {
+        String password = readRequired("Новый пароль (не короче 8 символов): ");
+        if (password.length() < 8) throw new IllegalArgumentException("Пароль короче 8 символов");
+        userDAO.updatePassword(authUser.getUserId(), password);
+        System.out.println("Пароль изменён.");
+    }
+
+    // Дерево категорий: дочерние выводятся с отступом под родительской
+    protected void printCategories() {
+        var all = categoryDAO.getCategories();
+        for (Category c : all) {
+            if (c.getParent() == null) {
+                System.out.println(c);
+                for (Category child : all) {
+                    if (child.getParent() != null && child.getParent().equals(c)) {
+                        System.out.println("\t└ " + child);
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/AppUser.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "app_user")
+public class AppUser {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_id")
+    private Integer userId;
+
+    @Column(name = "email", nullable = false, unique = true)
+    private String email;
+
+    @Column(name = "password_hash", nullable = false, length = 60)
+    private String passwordHash;
+
+    @Column(name = "full_name", nullable = false)
+    private String fullName;
+
+    @Column(name = "phone", nullable = false, length = 20)
+    private String phone;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 20)
+    private Role role;
+
+    @Column(name = "is_verified", nullable = false)
+    private boolean verified;
+
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    private ExecutorProfile profile;
+
+    @OneToMany(mappedBy = "customer", fetch = FetchType.LAZY)
+    private List<Task> tasks = new ArrayList<>();
+
+    public AppUser() {
+    }
+
+    public AppUser(String email, String passwordHash, String fullName, String phone, Role role) {
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.fullName = fullName;
+        this.phone = phone;
+        this.role = role;
+    }
+
+    public Integer getUserId() { return userId; }
+    public void setUserId(Integer userId) { this.userId = userId; }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
+    public boolean isVerified() { return verified; }
+    public void setVerified(boolean verified) { this.verified = verified; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public ExecutorProfile getProfile() { return profile; }
+    public void setProfile(ExecutorProfile profile) { this.profile = profile; }
+    public List<Task> getTasks() { return tasks; }
+
+    @Override
+    public String toString() {
+        return String.format("Пользователь [id=%d, %s, %s, роль=%s, личность %s]",
+                userId, fullName, email, role.getTitle(), verified ? "подтверждена" : "не подтверждена");
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof AppUser other)) return false;
+        return userId != null && userId.equals(other.userId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(userId);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/Bid.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "bid")
+public class Bid {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "bid_id")
+    private Integer bidId;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "task_id", nullable = false)
+    private Task task;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "executor_id", nullable = false)
+    private AppUser executor;
+
+    @Column(name = "proposed_price", nullable = false, precision = 10, scale = 2)
+    private BigDecimal proposedPrice;
+
+    @Column(name = "deadline", nullable = false)
+    private LocalDate deadline;
+
+    @Column(name = "proposal_text", nullable = false, columnDefinition = "TEXT")
+    private String proposalText;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private BidStatus status = BidStatus.PENDING;
+
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    public Bid() {
+    }
+
+    public Bid(Task task, AppUser executor, BigDecimal proposedPrice, LocalDate deadline, String proposalText) {
+        this.task = task;
+        this.executor = executor;
+        this.proposedPrice = proposedPrice;
+        this.deadline = deadline;
+        this.proposalText = proposalText;
+    }
+
+    public Integer getBidId() { return bidId; }
+    public Task getTask() { return task; }
+    public void setTask(Task task) { this.task = task; }
+    public AppUser getExecutor() { return executor; }
+    public BigDecimal getProposedPrice() { return proposedPrice; }
+    public void setProposedPrice(BigDecimal proposedPrice) { this.proposedPrice = proposedPrice; }
+    public LocalDate getDeadline() { return deadline; }
+    public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
+    public String getProposalText() { return proposalText; }
+    public void setProposalText(String proposalText) { this.proposalText = proposalText; }
+    public BidStatus getStatus() { return status; }
+    public void setStatus(BidStatus status) { this.status = status; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+
+    @Override
+    public String toString() {
+        return String.format("Отклик [id=%d, %s, %s BYN, до %s, %s] «%s»",
+                bidId, executor.getFullName(), proposedPrice, deadline, status.getTitle(), proposalText);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Bid other)) return false;
+        return bidId != null && bidId.equals(other.bidId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(bidId);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/BidStatus.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+public enum BidStatus {
+    PENDING("Ожидает решения"),
+    ACCEPTED("Выбран"),
+    REJECTED("Отклонён"),
+    CANCELLED("Отозван");
+
+    private final String title;
+
+    BidStatus(String title) {
+        this.title = title;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/Category.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "category")
+public class Category {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "category_id")
+    private Integer categoryId;
+
+    @Column(name = "name", nullable = false, unique = true, length = 100)
+    private String name;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private Category parent;
+
+    @OneToMany(mappedBy = "parent", fetch = FetchType.LAZY)
+    private List<Category> children = new ArrayList<>();
+
+    @OneToMany(mappedBy = "category", fetch = FetchType.LAZY)
+    private List<Task> tasks = new ArrayList<>();
+
+    public Category() {
+    }
+
+    public Category(String name, String description, Category parent) {
+        this.name = name;
+        this.description = description;
+        this.parent = parent;
+    }
+
+    public Integer getCategoryId() { return categoryId; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public Category getParent() { return parent; }
+    public void setParent(Category parent) { this.parent = parent; }
+    public List<Category> getChildren() { return children; }
+    public List<Task> getTasks() { return tasks; }
+
+    @Override
+    public String toString() {
+        return String.format("Категория [id=%d, %s]", categoryId, name);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Category other)) return false;
+        return categoryId != null && categoryId.equals(other.categoryId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(categoryId);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/ExecutorProfile.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.math.BigDecimal;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+
+// Профиль исполнителя. Связан с пользователем один к одному,
+// первичный ключ профиля совпадает с user_id (аннотация @MapsId)
+@Entity
+@Table(name = "executor_profile")
+public class ExecutorProfile {
+
+    @Id
+    @Column(name = "user_id")
+    private Integer userId;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @MapsId
+    @JoinColumn(name = "user_id")
+    private AppUser user;
+
+    @Column(name = "specialization", nullable = false, length = 100)
+    private String specialization;
+
+    @Column(name = "skills", columnDefinition = "TEXT")
+    private String skills;
+
+    @Column(name = "location")
+    private String location;
+
+    @Column(name = "hourly_rate", precision = 10, scale = 2)
+    private BigDecimal hourlyRate;
+
+    public ExecutorProfile() {
+    }
+
+    public ExecutorProfile(AppUser user, String specialization, String skills, String location, BigDecimal hourlyRate) {
+        this.user = user;
+        this.specialization = specialization;
+        this.skills = skills;
+        this.location = location;
+        this.hourlyRate = hourlyRate;
+    }
+
+    public Integer getUserId() { return userId; }
+    public AppUser getUser() { return user; }
+    public void setUser(AppUser user) { this.user = user; }
+    public String getSpecialization() { return specialization; }
+    public void setSpecialization(String specialization) { this.specialization = specialization; }
+    public String getSkills() { return skills; }
+    public void setSkills(String skills) { this.skills = skills; }
+    public String getLocation() { return location; }
+    public void setLocation(String location) { this.location = location; }
+    public BigDecimal getHourlyRate() { return hourlyRate; }
+    public void setHourlyRate(BigDecimal hourlyRate) { this.hourlyRate = hourlyRate; }
+
+    @Override
+    public String toString() {
+        return String.format("Профиль [%s; навыки: %s; город: %s; ставка: %s BYN/ч]",
+                specialization, skills == null ? "–" : skills, location == null ? "–" : location,
+                hourlyRate == null ? "–" : hourlyRate);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/Role.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+public enum Role {
+    CUSTOMER("Заказчик"),
+    EXECUTOR("Исполнитель"),
+    CUSTOMER_EXECUTOR("Заказчик и исполнитель"),
+    ADMIN("Администратор");
+
+    private final String title;
+
+    Role(String title) {
+        this.title = title;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public boolean isCustomer() {
+        return this == CUSTOMER || this == CUSTOMER_EXECUTOR;
+    }
+
+    public boolean isExecutor() {
+        return this == EXECUTOR || this == CUSTOMER_EXECUTOR;
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/Task.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "task")
+public class Task {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "task_id")
+    private Integer taskId;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "customer_id", nullable = false)
+    private AppUser customer;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "category_id", nullable = false)
+    private Category category;
+
+    @Column(name = "title", nullable = false)
+    private String title;
+
+    @Column(name = "description", nullable = false, columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "budget", nullable = false, precision = 10, scale = 2)
+    private BigDecimal budget;
+
+    @Column(name = "deadline", nullable = false)
+    private LocalDate deadline;
+
+    @Column(name = "location")
+    private String location;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private TaskStatus status = TaskStatus.DRAFT;
+
+    @Column(name = "moderation_comment", columnDefinition = "TEXT")
+    private String moderationComment;
+
+    @Column(name = "created_at", nullable = false,
+            insertable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @OneToMany(mappedBy = "task", cascade = CascadeType.ALL,
+               orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("proposedPrice ASC")
+    private List<Bid> bids = new ArrayList<>();
+
+    public Task() {
+    }
+
+    public Task(AppUser customer, Category category, String title, String description,
+                BigDecimal budget, LocalDate deadline, String location) {
+        this.customer = customer;
+        this.category = category;
+        this.title = title;
+        this.description = description;
+        this.budget = budget;
+        this.deadline = deadline;
+        this.location = location;
+    }
+
+    public Integer getTaskId() { return taskId; }
+    public AppUser getCustomer() { return customer; }
+    public void setCustomer(AppUser customer) { this.customer = customer; }
+    public Category getCategory() { return category; }
+    public void setCategory(Category category) { this.category = category; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public BigDecimal getBudget() { return budget; }
+    public void setBudget(BigDecimal budget) { this.budget = budget; }
+    public LocalDate getDeadline() { return deadline; }
+    public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
+    public String getLocation() { return location; }
+    public void setLocation(String location) { this.location = location; }
+    public TaskStatus getStatus() { return status; }
+    public void setStatus(TaskStatus status) { this.status = status; }
+    public String getModerationComment() { return moderationComment; }
+    public void setModerationComment(String moderationComment) { this.moderationComment = moderationComment; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public List<Bid> getBids() { return bids; }
+
+    @Override
+    public String toString() {
+        return String.format("Задача [id=%d, «%s», %s, бюджет %s BYN, до %s, %s, %s]",
+                taskId, title, category.getName(), budget, deadline,
+                location == null ? "без адреса" : location, status.getTitle())
+                + (moderationComment != null && status == TaskStatus.DRAFT
+                    ? "\n\t  Возвращена модератором: " + moderationComment : "");
+    }
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Task other)) return false;
+        return taskId != null && taskId.equals(other.taskId);
+    }
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(taskId);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/model/TaskStatus.java
+==================================================
+
+package by.khaltura.lab4.model;
+
+import java.util.Set;
+
+public enum TaskStatus {
+    DRAFT("Черновик"),
+    PENDING_MODERATION("На модерации"),
+    PUBLISHED("Опубликована"),
+    IN_PROGRESS("В работе"),
+    COMPLETED("Завершена"),
+    CANCELLED("Отменена");
+
+    private final String title;
+
+    TaskStatus(String title) {
+        this.title = title;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public Set<TaskStatus> next() {
+        return switch (this) {
+            case DRAFT -> Set.of(PENDING_MODERATION, CANCELLED);
+            case PENDING_MODERATION -> Set.of(PUBLISHED, DRAFT, CANCELLED);
+            case PUBLISHED -> Set.of(IN_PROGRESS, CANCELLED);
+            case IN_PROGRESS -> Set.of(COMPLETED);
+            case COMPLETED, CANCELLED -> Set.of();
+        };
+    }
+
+    public boolean canMoveTo(TaskStatus target) {
+        return next().contains(target);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/service/BidService.java
+==================================================
+
+package by.khaltura.lab4.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import by.khaltura.lab4.dao.BidDAO;
+import by.khaltura.lab4.dao.TaskDAO;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Bid;
+import by.khaltura.lab4.model.BidStatus;
+import by.khaltura.lab4.model.Task;
+import by.khaltura.lab4.model.TaskStatus;
+
+
+public class BidService {
+
+    private final BidDAO bidDAO = new BidDAO();
+    private final TaskDAO taskDAO = new TaskDAO();
+
+    public Bid submit(Integer taskId, AppUser executor, BigDecimal price, LocalDate deadline, String text) {
+        if (!executor.isVerified()) {
+            throw new IllegalStateException("Сначала подтвердите личность: обратитесь к администратору");
+        }
+        Task task = taskDAO.findTaskById(taskId);
+        if (task == null) throw new IllegalArgumentException("Задача не найдена");
+        if (task.getCustomer().equals(executor)) throw new IllegalStateException("Нельзя откликнуться на собственную задачу");
+        if (task.getStatus() != TaskStatus.PUBLISHED) throw new IllegalStateException("Задача не принимает отклики");
+        if (price.signum() <= 0) throw new IllegalArgumentException("Цена должна быть больше нуля");
+        if (deadline.isBefore(LocalDate.now())) throw new IllegalArgumentException("Срок не может быть в прошлом");
+        if (text.length() < 10) throw new IllegalArgumentException("Текст предложения – не короче 10 символов");
+
+        Bid existing = bidDAO.findOwnBid(taskId, executor.getUserId());
+        if (existing != null && existing.getStatus() != BidStatus.CANCELLED) {
+            throw new IllegalStateException("Вы уже откликнулись на эту задачу");
+        }
+        if (existing != null) {
+            // Отозванный ранее отклик можно подать заново – обновляем ту же запись
+            existing.setProposedPrice(price);
+            existing.setDeadline(deadline);
+            existing.setProposalText(text);
+            existing.setStatus(BidStatus.PENDING);
+            return bidDAO.updateBid(existing);
+        }
+        return bidDAO.addBid(new Bid(task, executor, price, deadline, text));
+    }
+
+    // Отозвать можно только свой отклик, по которому ещё нет решения
+    public void cancel(Integer bidId, AppUser executor) {
+        Bid bid = bidDAO.findBidById(bidId);
+        if (bid == null || !bid.getExecutor().equals(executor)) throw new IllegalArgumentException("Отклик не найден");
+        if (bid.getStatus() != BidStatus.PENDING) throw new IllegalStateException("Отозвать можно только ожидающий отклик");
+        bid.setStatus(BidStatus.CANCELLED);
+        bidDAO.updateBid(bid);
+    }
+
+    // Заказчик выбирает исполнителя по своей опубликованной задаче
+    public Bid select(Integer bidId, AppUser customer) {
+        Bid bid = bidDAO.findBidById(bidId);
+        if (bid == null || !bid.getTask().getCustomer().equals(customer)) {
+            throw new IllegalArgumentException("Отклик не найден среди откликов на ваши задачи");
+        }
+        if (bid.getStatus() != BidStatus.PENDING) throw new IllegalStateException("Этот отклик уже неактуален");
+        TaskService.checkTransition(bid.getTask(), TaskStatus.IN_PROGRESS);
+        taskDAO.acceptBid(bidId);
+        return bidDAO.findBidById(bidId);
+    }
+}
+
+
+==================================================
+// Файл: src/main/java/by/khaltura/lab4/service/TaskService.java
+==================================================
+
+package by.khaltura.lab4.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import by.khaltura.lab4.dao.CategoryDAO;
+import by.khaltura.lab4.dao.TaskDAO;
+import by.khaltura.lab4.model.AppUser;
+import by.khaltura.lab4.model.Category;
+import by.khaltura.lab4.model.Task;
+import by.khaltura.lab4.model.TaskStatus;
+
+// Правила работы с задачами: создание, модерация, отмена
+public class TaskService {
+
+    private final TaskDAO taskDAO = new TaskDAO();
+    private final CategoryDAO categoryDAO = new CategoryDAO();
+
+    private static void requireVerified(AppUser user) {
+        if (!user.isVerified()) {
+            throw new IllegalStateException("Сначала подтвердите личность: обратитесь к администратору");
+        }
+    }
+
+    static void checkTransition(Task task, TaskStatus target) {
+        if (!task.getStatus().canMoveTo(target)) {
+            throw new IllegalStateException(String.format("Переход задачи из «%s» в «%s» недопустим",
+                    task.getStatus().getTitle(), target.getTitle()));
+        }
+    }
+
+    // Своя задача заказчика (чужие трогать нельзя)
+    public Task getOwnTask(Integer taskId, AppUser customer) {
+        Task task = taskDAO.findTaskById(taskId);
+        if (task == null || !task.getCustomer().equals(customer)) {
+            throw new IllegalArgumentException("Задача не найдена среди ваших");
+        }
+        return task;
+    }
+
+    // Новая задача всегда создаётся черновиком
+    public Task create(AppUser customer, Integer categoryId, String title, String description,
+                       BigDecimal budget, LocalDate deadline, String location) {
+        requireVerified(customer);
+        Category category = categoryDAO.findCategoryById(categoryId);
+        if (category == null) throw new IllegalArgumentException("Категория не существует");
+        if (title.length() < 5) throw new IllegalArgumentException("Заголовок – не короче 5 символов");
+        if (description.length() < 10) throw new IllegalArgumentException("Описание – не короче 10 символов");
+        if (budget.signum() <= 0) throw new IllegalArgumentException("Бюджет должен быть больше нуля");
+        if (deadline.isBefore(LocalDate.now())) throw new IllegalArgumentException("Срок не может быть в прошлом");
+        return taskDAO.addTask(new Task(customer, category, title, description, budget, deadline,
+                location == null || location.isBlank() ? null : location));
+    }
+
+    // Черновик → на модерацию
+    public Task submit(Integer taskId, AppUser customer) {
+        requireVerified(customer);
+        Task task = getOwnTask(taskId, customer);
+        checkTransition(task, TaskStatus.PENDING_MODERATION);
+        task.setStatus(TaskStatus.PENDING_MODERATION);
+        task.setModerationComment(null);
+        return taskDAO.updateTask(task);
+    }
+
+    // Решение администратора: опубликовать или вернуть в черновик с обязательной причиной
+    public Task moderate(Integer taskId, boolean approve, String comment) {
+        Task task = taskDAO.findTaskById(taskId);
+        if (task == null) throw new IllegalArgumentException("Задача не найдена");
+        if (task.getStatus() != TaskStatus.PENDING_MODERATION) {
+            throw new IllegalStateException("Задача не находится на модерации");
+        }
+        if (!approve && (comment == null || comment.isBlank())) {
+            throw new IllegalArgumentException("Укажите причину возврата");
+        }
+        TaskStatus target = approve ? TaskStatus.PUBLISHED : TaskStatus.DRAFT;
+        checkTransition(task, target);
+        task.setStatus(target);
+        task.setModerationComment(approve ? null : comment);
+        return taskDAO.updateTask(task);
+    }
+
+    // Отмена возможна, пока исполнитель не выбран
+    public void cancel(Integer taskId, AppUser customer) {
+        Task task = getOwnTask(taskId, customer);
+        checkTransition(task, TaskStatus.CANCELLED);
+        taskDAO.cancelTask(taskId);
+    }
+
+    // Работа выполнена: заказчик закрывает задачу
+    public Task complete(Integer taskId, AppUser customer) {
+        Task task = getOwnTask(taskId, customer);
+        checkTransition(task, TaskStatus.COMPLETED);
+        task.setStatus(TaskStatus.COMPLETED);
+        return taskDAO.updateTask(task);
+    }
+}
+
+

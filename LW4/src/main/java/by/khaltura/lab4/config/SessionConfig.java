@@ -9,8 +9,6 @@ import by.khaltura.lab4.model.Category;
 import by.khaltura.lab4.model.ExecutorProfile;
 import by.khaltura.lab4.model.Task;
 
-// Одна фабрика сессий на всё приложение (синглтон): создавать её дорого,
-// а все DAO работают с одним и тем же набором классов-моделей
 public class SessionConfig {
 
     private static SessionConfig instance;
@@ -23,7 +21,7 @@ public class SessionConfig {
                 .addAnnotatedClass(Category.class)
                 .addAnnotatedClass(Task.class)
                 .addAnnotatedClass(Bid.class)
-                .configure()                       // читает hibernate.cfg.xml
+                .configure()
                 .buildSessionFactory();
     }
 

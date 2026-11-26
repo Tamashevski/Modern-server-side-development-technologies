@@ -30,7 +30,6 @@ public class Category {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
-    // Связь таблицы с самой собой: у категории может быть родитель («Покраска» → «Ремонт и отделка»)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     private Category parent;
@@ -38,7 +37,6 @@ public class Category {
     @OneToMany(mappedBy = "parent", fetch = FetchType.LAZY)
     private List<Category> children = new ArrayList<>();
 
-    // Один ко многим: в категории много задач. Каскада нет – задачи не должны удаляться вместе с категорией
     @OneToMany(mappedBy = "category", fetch = FetchType.LAZY)
     private List<Task> tasks = new ArrayList<>();
 

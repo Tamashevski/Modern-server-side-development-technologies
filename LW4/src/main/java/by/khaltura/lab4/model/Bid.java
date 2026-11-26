@@ -26,7 +26,6 @@ public class Bid {
     @Column(name = "bid_id")
     private Integer bidId;
 
-    // Вторая сторона двусторонней связи Task ↔ Bid. Внешний ключ task_id хранится здесь
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "task_id", nullable = false)
     private Task task;

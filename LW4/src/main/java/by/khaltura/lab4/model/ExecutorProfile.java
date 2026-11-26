@@ -11,8 +11,6 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-// Профиль исполнителя. Связан с пользователем один к одному,
-// первичный ключ профиля совпадает с user_id (аннотация @MapsId)
 @Entity
 @Table(name = "executor_profile")
 public class ExecutorProfile {

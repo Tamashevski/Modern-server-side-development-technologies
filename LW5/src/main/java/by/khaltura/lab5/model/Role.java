@@ -1,0 +1,26 @@
+package by.khaltura.lab5.model;
+
+public enum Role {
+    CUSTOMER("Заказчик"),
+    EXECUTOR("Исполнитель"),
+    CUSTOMER_EXECUTOR("Заказчик и исполнитель"),
+    ADMIN("Администратор");
+
+    private final String title;
+
+    Role(String title) {
+        this.title = title;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public boolean isCustomer() {
+        return this == CUSTOMER || this == CUSTOMER_EXECUTOR;
+    }
+
+    public boolean isExecutor() {
+        return this == EXECUTOR || this == CUSTOMER_EXECUTOR;
+    }
+}

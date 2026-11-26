@@ -1,0 +1,48 @@
+<header class="topbar">
+    <div class="wrap topbar__inner">
+        <a class="logo" href="<c:url value="/controller?command=welcome"/>">Халтура</a>
+        <nav class="nav">
+            <a href="<c:url value="/controller?command=welcome"/>">Лента задач</a>
+            <c:if test="${sessionScope.user.customer}">
+                <a href="<c:url value="/controller?command=my_tasks"/>">Мои задачи</a>
+                <a href="<c:url value="/controller?command=new_task"/>">Создать задачу</a>
+            </c:if>
+            <c:if test="${sessionScope.user.executor}">
+                <a href="<c:url value="/controller?command=my_bids"/>">Мои отклики</a>
+            </c:if>
+            <c:if test="${sessionScope.user.admin}">
+                <a href="<c:url value="/controller?command=moderation"/>">Модерация</a>
+            </c:if>
+        </nav>
+        <div class="account">
+            <c:choose>
+                <c:when test="${not empty sessionScope.user}">
+                    <span class="account__name"><c:out value="${sessionScope.user.fullName}"/>
+                        <small><c:out value="${sessionScope.user.role.title}"/></small></span>
+                    <form method="post" action="${pageContext.request.contextPath}/controller" class="inline">
+                        <input type="hidden" name="command" value="logout">
+                        <input type="hidden" name="csrf" value="${sessionScope.csrfToken}">
+                        <button type="submit" class="btn btn--ghost">Выйти</button>
+                    </form>
+                </c:when>
+                <c:otherwise>
+                    <a class="btn btn--ghost" href="<c:url value="/controller?command=login_page"/>">Войти</a>
+                    <a class="btn" href="<c:url value="/controller?command=register_page"/>">Регистрация</a>
+                </c:otherwise>
+            </c:choose>
+        </div>
+    </div>
+</header>
+<div class="wrap">
+    <c:if test="${not empty sessionScope.flashMessage}">
+        <div class="alert alert--ok"><c:out value="${sessionScope.flashMessage}"/></div>
+        <c:remove var="flashMessage" scope="session"/>
+    </c:if>
+    <c:if test="${not empty sessionScope.flashError}">
+        <div class="alert alert--error"><c:out value="${sessionScope.flashError}"/></div>
+        <c:remove var="flashError" scope="session"/>
+    </c:if>
+    <c:if test="${not empty requestScope.errorMessage}">
+        <div class="alert alert--error"><c:out value="${requestScope.errorMessage}"/></div>
+    </c:if>
+</div>
